@@ -1,11 +1,10 @@
 #include <avr/io.h>
 #include "button.h"
+#include "motor.h"
 #include <avr/interrupt.h>
 #define BUTTON_COUNT 4
 
 volatile uint8_t tick_flag = 0;
-Button buttons[BUTTON_COUNT];
-uint8_t button_pins[BUTTON_COUNT] = {2,3,4,5};
 
 ISR(TIMER0_COMPA_vect) {
     tick_flag = 1; 
@@ -35,6 +34,10 @@ void stop_robot() {}
 
 int main(void)
 {
+    Button buttons[BUTTON_COUNT];
+    uint8_t button_pins[BUTTON_COUNT] = {2,3,4,5};
+    Motor left_motor = {PORTB, (1 << PB0),(1 << PB3), &OCR1A}; 
+    Motor right_motor = {PORTB,(1 << PB4) ,(1 << PB5), &OCR1B};
 
     timer_init();
     
