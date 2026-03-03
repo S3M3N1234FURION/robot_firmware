@@ -1,10 +1,12 @@
 #include <avr/io.h>
 #include "button.h"
 #include "motor.h"
+#include "ir_driver.h"
 #include <avr/interrupt.h>
 #define BUTTON_COUNT 4
 
 volatile uint8_t tick_flag = 0;
+
 
 ISR(TIMER0_COMPA_vect) {
     tick_flag = 1; 
@@ -19,13 +21,13 @@ void timer_init() {
 }
 
 typedef enum {
-    IDLE = 0,
-    MOVING_FORWARD,
-    TURNING_LEFT,
-    TURNING_RIGHT
+    IDLE,           
+    MOVING_FORWARD, 
+    TURNING_LEFT,   
+    TURNING_RIGHT,   
 } RobotState;
 
-RobotState robot_state = IDLE;
+RobotState current_state = IDLE;
 
 void go_forward() {}
 void turn_left() {}
@@ -34,48 +36,63 @@ void stop_robot() {}
 
 int main(void)
 {
-    Button buttons[BUTTON_COUNT];
-    uint8_t button_pins[BUTTON_COUNT] = {2,3,4,5};
+    uart_init();
+    ir_init();
+    motor_init();
     Motor left_motor = {PORTB, (1 << PB0),(1 << PB3), &OCR1A}; 
     Motor right_motor = {PORTB,(1 << PB4) ,(1 << PB5), &OCR1B};
 
     timer_init();
     
-    for(int i = 0; i<BUTTON_COUNT; i++ ){
-        button_init(&buttons[i],&DDRD, &PORTD, &PIND, button_pins[i]); 
-    }
-        while (1)
-        {
-            if (tick_flag) {
-            tick_flag = 0;
-                for(int i = 0; i<BUTTON_COUNT; i++ ){
-                    ButtonEvent ev = button_update(&buttons[i],1);
-                    if(ev==EVENT_PRESSED){
-                        switch (i)
-                        {
-                        case 0:
-                            go_forward();
-                            robot_state = MOVING_FORWARD;
-                            break;
-                        case 1:
-                            turn_left();
-                            robot_state = TURNING_LEFT;
-                            break;
-                        case 2:
-                            turn_right();
-                            robot_state = TURNING_RIGHT;
-                            break;
-                        case 3:
-                            stop_robot();
-                            robot_state = IDLE;
-                            break;
-                    }
-                
-                }
-
-            }
+    
+        while(1) {
+    // --- ОБРАБОТКА ПУЛЬТА ---
+    if (ir_data_ready()) {
+        uint16_t code = ir_get_code();
         
+        switch(code) {
+            case BTN_5: 
+                current_state = MOVING_FORWARD; 
+                break;
+            case BTN_7: 
+                current_state = TURNING_LEFT;   
+                break;
+            case BTN_9: 
+                current_state = TURNING_RIGHT;  
+                break;
+            case BTN_8:
+                current_state = IDLE;           
+                break;
+        }
+        ir_reset();
+    }
+
+    // --- Машина состояний ---
+    if (tick_flag) {
+        tick_flag = 0;
+        
+        switch(current_state) {
+            case IDLE:
+                motor_set_speed(&left_motor, 0);
+                motor_set_speed(&right_motor, 0);
+                break;
+
+            case MOVING_FORWARD:
+                motor_set_speed(&left_motor, 200);
+                motor_set_speed(&right_motor, 200);
+                break;
+
+            case TURNING_LEFT:
+                motor_set_speed(&left_motor, -150);
+                motor_set_speed(&right_motor, 150);
+                break;
+                
+            case TURNING_RIGHT:
+                motor_set_speed(&left_motor, 150);
+                motor_set_speed(&right_motor, -150);
+                break; 
         }
     }
+}
     
 }
